@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Prevent search engines from indexing this page -->
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>Amanda Miller 2026 — Campaign Intelligence</title>
+
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; background: #F8FAFC; }
+
+    /* ── Gate ── */
+    #gate {
+      position: fixed; inset: 0; z-index: 9999;
+      background: #F8FAFC;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .gate-card {
+      background: #fff;
+      border: 1px solid #E2E8F0;
+      border-radius: 14px;
+      padding: 44px 40px 36px;
+      width: 100%; max-width: 380px;
+      text-align: center;
+      box-shadow: 0 4px 32px rgba(0,0,0,0.07);
+    }
+    .gate-eyebrow {
+      font-size: 10.5px; font-weight: 600;
+      letter-spacing: 1.2px; text-transform: uppercase;
+      color: #94A3B8; margin-bottom: 10px;
+    }
+    .gate-title {
+      font-size: 23px; font-weight: 700;
+      color: #0F172A; letter-spacing: -0.4px;
+      margin-bottom: 4px;
+    }
+    .gate-subtitle { font-size: 13px; color: #64748B; margin-bottom: 32px; }
+    .gate-input {
+      width: 100%;
+      border: 1px solid #CBD5E1; border-radius: 7px;
+      padding: 11px 14px; font-size: 15px;
+      color: #0F172A; background: #F8FAFC;
+      outline: none; transition: border-color 0.15s, background 0.15s;
+      margin-bottom: 10px; letter-spacing: 0.05em;
+    }
+    .gate-input:focus { border-color: #2563EB; background: #fff; }
+    .gate-btn {
+      width: 100%; background: #0F172A; color: #fff;
+      border: none; border-radius: 7px;
+      padding: 11px; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: background 0.15s; margin-bottom: 10px;
+    }
+    .gate-btn:hover { background: #1E293B; }
+    .gate-btn:active { background: #334155; }
+    .gate-error { font-size: 12px; color: #DC2626; display: none; min-height: 18px; }
+    .gate-footer { font-size: 10px; color: #CBD5E1; margin-top: 30px; }
+
+    /* ── App root ── */
+    #root { display: none; height: 100vh; overflow: hidden; }
+  </style>
+</head>
+<body>
+
+  <!-- ── Password gate ── -->
+  <div id="gate">
+    <div class="gate-card">
+      <div class="gate-eyebrow">Campaign Intelligence · Team Only</div>
+      <div class="gate-title">Amanda Miller 2026</div>
+      <div class="gate-subtitle">Rhinebeck Town Supervisor</div>
+      <input
+        type="password"
+        id="pw-input"
+        class="gate-input"
+        placeholder="Enter password"
+        autocomplete="current-password"
+      />
+      <button class="gate-btn" id="pw-btn">Enter →</button>
+      <div class="gate-error" id="pw-error">Incorrect password. Please try again.</div>
+      <div class="gate-footer">Authorized campaign staff only · Do not share this link publicly</div>
+    </div>
+  </div>
+
+  <!-- ── React root (hidden until unlocked) ── -->
+  <div id="root"></div>
+
+  <!-- ══════════════════════════════════════════
+       CDN dependencies — order matters
+       React → ReactDOM → D3 → Babel
+  ══════════════════════════════════════════ -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js" crossorigin></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js" crossorigin></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js" crossorigin></script>
+
+  <!-- ══════════════════════════════════════════
+       React component — compiled by Babel in browser
+       Defines window.__mountApp for the gate to call
+  ══════════════════════════════════════════ -->
+  <script type="text/babel" data-presets="react">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // ── Category definitions ──
+    const CATS = {
+      media:       { label: "Local Media",     color: "#2563EB", icon: "📰" },
+      business:    { label: "Business",        color: "#B45309", icon: "🏪" },
+      environment: { label: "Environment",     color: "#059669", icon: "🌿" },
+      civic:       { label: "Civic/Political", color: "#7C3AED", icon: "🏛️" },
+      education:   { label: "Education",       color: "#C2410C", icon: "🎓" },
+      arts:        { label: "Arts & Culture",  color: "#BE185D", icon: "🎭" },
+      social:      { label: "Social Media",    color: "#0891B2", icon: "📱" },
+    };
+
+    // ── Influencer nodes ──
+    const ALL_NODES = [
+      { id:1,  name:"Sarah Chen",      role:"Rhinebeck Gazette Editor",     category:"media",       platform:"Print + Web",         reach:3200,  priority:9,  bio:"Controls the most-read local paper. A profile piece reaches every voter over 40 in Rhinebeck. Schedule an interview ASAP.",
+        links:[{label:"Website",url:"https://rhinebeckgazette.com",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/rhinebeckgazette",icon:"👥"},{label:"Instagram",url:"https://instagram.com/rhinebeckgazette",icon:"📸"}]},
+      { id:2,  name:"Marcus Webb",     role:"Chronogram HV Writer",         category:"media",       platform:"Print + Digital",      reach:8500,  priority:8,  bio:"Deep political coverage of the Hudson Valley. His long-form endorsement narrative could define Amanda's campaign brand.",
+        links:[{label:"Website",url:"https://chronogram.com",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/chronogram",icon:"📸"},{label:"Twitter/X",url:"https://twitter.com/chronogram",icon:"🐦"}]},
+      { id:3,  name:"Patricia Alvarez",role:"Hudson Valley One Editor",     category:"media",       platform:"Digital News",         reach:6200,  priority:8,  bio:"Runs the most-shared HV news site on Facebook. Stories spread virally in Dutchess County — earned media multiplier.",
+        links:[{label:"Website",url:"https://hudsonvalleyone.com",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/hudsonvalleyone",icon:"👥"},{label:"Twitter/X",url:"https://twitter.com/hvone",icon:"🐦"}]},
+      { id:4,  name:"Tom Daly",        role:"WKZE Radio Host",              category:"media",       platform:"Radio + Podcast",      reach:2800,  priority:7,  bio:"Local radio reaches commuters and older high-turnout voters. An interview slot is a campaign goldmine.",
+        links:[{label:"Website",url:"https://wkze.com",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/wkze923",icon:"👥"},{label:"Instagram",url:"https://instagram.com/wkze923",icon:"📸"}]},
+      { id:5,  name:"Lisa Park",       role:"HV Community Newsletter",      category:"media",       platform:"Email Newsletter",     reach:1900,  priority:6,  bio:"Curated weekly newsletter with a 45% open rate — ultra-engaged local readership who trust her curation.",
+        links:[{label:"Newsletter",url:"https://hvnewsletter.substack.com",icon:"📧"},{label:"Facebook",url:"https://facebook.com/hvcommunitynews",icon:"👥"}]},
+      { id:6,  name:"David Kim",       role:"Chamber of Commerce Pres.",    category:"business",    platform:"LinkedIn + Events",    reach:2100,  priority:8,  bio:"Gateway to every local business owner. A Chamber endorsement signals economic credibility across the business bloc.",
+        links:[{label:"Website",url:"https://rhinebeckchamber.com",icon:"🌐"},{label:"LinkedIn",url:"https://linkedin.com/company/rhinebeck-chamber",icon:"💼"},{label:"Facebook",url:"https://facebook.com/rhinebeckchamber",icon:"👥"}]},
+      { id:7,  name:"Margaret Foster", role:"Beekman Arms Inn Owner",       category:"business",    platform:"Instagram + Tourism",  reach:4200,  priority:7,  bio:"Owner of Rhinebeck's most iconic landmark. Her support signals deep community roots and draws media attention.",
+        links:[{label:"Website",url:"https://beekmanarms.com",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/beekmanarms",icon:"📸"},{label:"Facebook",url:"https://facebook.com/BeekmanArmsInn",icon:"👥"}]},
+      { id:8,  name:"Suzanne Davidson",role:"Oblong Books Owner",           category:"business",    platform:"Instagram + Events",   reach:3800,  priority:8,  bio:"Beloved indie bookstore owner. Host a campaign book talk here — instant cultural credibility with progressive voters.",
+        links:[{label:"Website",url:"https://oblongbooks.com",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/oblongbooks",icon:"📸"},{label:"Facebook",url:"https://facebook.com/oblongbooks",icon:"👥"}]},
+      { id:9,  name:"Joshua Rivera",   role:"Terrapin Restaurant Owner",    category:"business",    platform:"Instagram",            reach:5100,  priority:7,  bio:"Community hub restaurant. A fundraiser here signals the progressive local vote and draws affluent donors.",
+        links:[{label:"Website",url:"https://terrapinrestaurant.com",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/terrapinrhinebeck",icon:"📸"},{label:"Facebook",url:"https://facebook.com/terrapinrhinebeck",icon:"👥"}]},
+      { id:10, name:"Anne Breslin",    role:"Rhinebeck Farmers Market Mgr", category:"business",    platform:"Facebook + Local",     reach:2400,  priority:9,  bio:"Direct Saturday access to sustainability-minded voters. Show up at the market every week — the market IS community.",
+        links:[{label:"Website",url:"https://rhinebeckfarmersmarket.com",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/RhinebeckFarmersMarket",icon:"👥"},{label:"Instagram",url:"https://instagram.com/rhinebeckfarmersmarket",icon:"📸"}]},
+      { id:11, name:"Robert Walsh",    role:"Scenic Hudson Director",       category:"environment", platform:"All Platforms",        reach:12000, priority:10, bio:"Most powerful environmental voice in Dutchess County. His endorsement is transformative and brings institutional weight.",
+        links:[{label:"Website",url:"https://scenichudson.org",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/scenichudson",icon:"📸"},{label:"Facebook",url:"https://facebook.com/scenichudson",icon:"👥"},{label:"Twitter/X",url:"https://twitter.com/scenichudson",icon:"🐦"}]},
+      { id:12, name:"Claire Nguyen",   role:"Catskill Center Rep",          category:"environment", platform:"Instagram + Events",   reach:4300,  priority:7,  bio:"Bridges environmentalists and outdoor recreation community — a key and growing Hudson Valley constituency.",
+        links:[{label:"Website",url:"https://catskillcenter.org",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/catskillcenter",icon:"📸"},{label:"Facebook",url:"https://facebook.com/catskillcenter",icon:"👥"}]},
+      { id:13, name:"Dan Torres",      role:"Env. Committee Chair",         category:"environment", platform:"Town Meetings",        reach:1800,  priority:8,  bio:"Town-level environmental advocate directly connected to zoning, planning, and land-use voters — high policy impact.",
+        links:[{label:"Town Website",url:"https://rhinebeckny.gov",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/TownOfRhinebeck",icon:"👥"}]},
+      { id:14, name:"Mary O'Brien",    role:"Riverkeeper Rep",              category:"environment", platform:"Facebook Groups",      reach:5600,  priority:8,  bio:"Hudson River advocacy resonates deeply in Rhinebeck. Cross-posts to massive regional audience of passionate voters.",
+        links:[{label:"Website",url:"https://riverkeeper.org",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/riverkeeper",icon:"👥"},{label:"Instagram",url:"https://instagram.com/riverkeeper",icon:"📸"},{label:"Twitter/X",url:"https://twitter.com/riverkeeper",icon:"🐦"}]},
+      { id:15, name:"Frank Deluca",    role:"Dutchess County Legislator",   category:"civic",       platform:"Local Politics",       reach:3100,  priority:7,  bio:"County-level ally who can broker cross-town-line relationships and build coalition beyond Rhinebeck proper.",
+        links:[{label:"County Website",url:"https://dutchessny.gov/departments/board-of-legislators",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/DutchessCountyNY",icon:"👥"}]},
+      { id:16, name:"Helen Graves",    role:"Town Democrats Chair",         category:"civic",       platform:"Party Network",        reach:2200,  priority:9,  bio:"Controls the Democratic ground game. Essential for GOTV operations and door-knock volunteer coordination.",
+        links:[{label:"Dutchess Dems",url:"https://dutchessdems.org",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/DutchessDemocrats",icon:"👥"},{label:"Twitter/X",url:"https://twitter.com/DutchessDems",icon:"🐦"}]},
+      { id:17, name:"Jack Simmons",    role:"Former Town Board Member",     category:"civic",       platform:"Community Meetings",   reach:1600,  priority:7,  bio:"Institutional memory and trusted voice among longtime residents. A public endorsement carries legacy weight.",
+        links:[{label:"Town Website",url:"https://rhinebeckny.gov",icon:"🌐"}]},
+      { id:18, name:"Susan Park",      role:"League of Women Voters",       category:"civic",       platform:"Events + Email",       reach:2800,  priority:8,  bio:"LWV candidate forums attract the most serious, highest-turnout voters. This slot is often decisive in local races.",
+        links:[{label:"LWV Dutchess",url:"https://lwvdutchesscounty.org",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/lwvdutchess",icon:"👥"},{label:"Twitter/X",url:"https://twitter.com/lwvdutchess",icon:"🐦"}]},
+      { id:19, name:"Dr. Kevin Marsh", role:"School District Supt.",        category:"education",   platform:"Community + Email",    reach:3400,  priority:8,  bio:"Parents trust the Superintendent completely. Education policy alignment wins entire family voting units.",
+        links:[{label:"District Website",url:"https://rhinebeckcsd.org",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/rhinebeckcsd",icon:"👥"},{label:"Twitter/X",url:"https://twitter.com/rhinebeckcsd",icon:"🐦"}]},
+      { id:20, name:"Jennifer Cole",   role:"PTA President",                category:"education",   platform:"Facebook Groups",      reach:1900,  priority:9,  bio:"Connected to every parent via school Facebook group. Her texts reach 300+ families instantly — a campaign supernode.",
+        links:[{label:"District Website",url:"https://rhinebeckcsd.org",icon:"🌐"},{label:"PTA Facebook",url:"https://facebook.com/groups/rhinebeckpta",icon:"👥"}]},
+      { id:21, name:"Michael Santos",  role:"Rhinebeck HS Principal",       category:"education",   platform:"Community Events",     reach:1700,  priority:6,  bio:"First-time voters respond to candidates who show up. Youth civic engagement here ripples directly to parents.",
+        links:[{label:"HS Website",url:"https://rhinebeckcsd.org/high-school",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/rhinebeckcsd",icon:"👥"}]},
+      { id:22, name:"Vanessa Lake",    role:"Arts Center Director",         category:"arts",        platform:"Instagram + Events",   reach:4100,  priority:7,  bio:"Controls a premier event venue. The cultural community is highly organized, vocal, and reliably progressive.",
+        links:[{label:"Website",url:"https://centerforperformingarts.org",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/rhinebeckperformingarts",icon:"📸"},{label:"Facebook",url:"https://facebook.com/centerforperformingarts",icon:"👥"}]},
+      { id:23, name:"Paul Chen",       role:"Omega Institute Liaison",      category:"arts",        platform:"All Platforms",        reach:6800,  priority:8,  bio:"Omega's wellness community is large, progressive, and motivated to vote locally. High donor and volunteer potential.",
+        links:[{label:"Website",url:"https://eomega.org",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/eomega",icon:"📸"},{label:"Facebook",url:"https://facebook.com/eomega",icon:"👥"},{label:"Twitter/X",url:"https://twitter.com/eomega",icon:"🐦"}]},
+      { id:24, name:"Fiona MacPherson",role:"Gallery Owner",                category:"arts",        platform:"Instagram",            reach:2300,  priority:6,  bio:"Arts patrons are high-engagement, donor-class voters. Gallery fundraiser events reach key financial decision-makers.",
+        links:[{label:"Instagram",url:"https://instagram.com/fionamacgallery",icon:"📸"},{label:"Facebook",url:"https://facebook.com/fionamacgallery",icon:"👥"}]},
+      { id:25, name:"Brendan Walsh",   role:"HV Artists Collective",        category:"arts",        platform:"Instagram + Facebook", reach:3700,  priority:7,  bio:"Represents 200+ local artists. The creative class vote is a powerful bloc when properly organized and activated.",
+        links:[{label:"Instagram",url:"https://instagram.com/hvartistscollective",icon:"📸"},{label:"Facebook",url:"https://facebook.com/hvartistscollective",icon:"👥"}]},
+      { id:26, name:"@HVFoodie",       role:"Food & Lifestyle Influencer",  category:"social",      platform:"Instagram + TikTok",   reach:18200, priority:9,  bio:"Largest local Instagram following in Rhinebeck. A single campaign post reaches the widest possible organic audience.",
+        links:[{label:"Instagram",url:"https://instagram.com/hvfoodie",icon:"📸"},{label:"TikTok",url:"https://tiktok.com/@hvfoodie",icon:"🎵"}]},
+      { id:27, name:"Kelly Morgan",    role:"Rhinebeck Life Blogger",       category:"social",      platform:"Blog + Instagram",     reach:7400,  priority:8,  bio:"Authentic local storytelling builds deep trust. Her audience follows her opinions on everything — including who to vote for.",
+        links:[{label:"Blog",url:"https://rhinebecklife.com",icon:"🌐"},{label:"Instagram",url:"https://instagram.com/rhinebecklife",icon:"📸"},{label:"Facebook",url:"https://facebook.com/rhinebecklife",icon:"👥"}]},
+      { id:28, name:"Amy Sullivan",    role:"Hudson Valley Mama",           category:"social",      platform:"Facebook + Instagram", reach:9800,  priority:10, bio:"Massive parent-focused following. Family policy, school safety, quality of life — she moves this entire voting bloc.",
+        links:[{label:"Website",url:"https://hudsonvalleymama.com",icon:"🌐"},{label:"Facebook",url:"https://facebook.com/hudsonvalleymama",icon:"👥"},{label:"Instagram",url:"https://instagram.com/hudsonvalleymama",icon:"📸"}]},
+    ];
+
+    const ALL_LINKS = [
+      {source:1,target:2},{source:1,target:3},{source:1,target:6},{source:1,target:18},
+      {source:2,target:4},{source:2,target:11},{source:3,target:5},{source:3,target:27},
+      {source:3,target:26},{source:3,target:28},{source:4,target:17},{source:5,target:20},
+      {source:6,target:7},{source:6,target:8},{source:6,target:9},{source:6,target:10},
+      {source:6,target:15},{source:7,target:22},{source:8,target:22},{source:8,target:25},
+      {source:8,target:27},{source:9,target:26},{source:10,target:11},{source:10,target:12},
+      {source:10,target:13},{source:11,target:12},{source:11,target:13},{source:11,target:14},
+      {source:11,target:15},{source:11,target:16},{source:12,target:13},{source:13,target:16},
+      {source:14,target:11},{source:14,target:16},{source:14,target:28},
+      {source:15,target:16},{source:15,target:19},{source:16,target:1},{source:16,target:17},
+      {source:16,target:18},{source:17,target:18},{source:18,target:20},
+      {source:19,target:20},{source:19,target:21},{source:20,target:21},{source:20,target:28},
+      {source:22,target:23},{source:22,target:24},{source:22,target:25},{source:22,target:27},
+      {source:23,target:11},{source:23,target:16},{source:23,target:25},{source:24,target:25},
+      {source:26,target:27},{source:26,target:28},{source:27,target:28},
+    ];
+
+    const PRIORITY_COLORS = { 10:"#DC2626", 9:"#D97706", 8:"#CA8A04", 7:"#65A30D", 6:"#9CA3AF" };
+
+    const T = {
+      bg:"#F8FAFC", surface:"#FFFFFF", surfaceAlt:"#F1F5F9",
+      border:"#E2E8F0", borderMid:"#CBD5E1",
+      textPrimary:"#0F172A", textMid:"#475569", textMuted:"#94A3B8",
+    };
+
+    function InfluencerMap() {
+      const svgRef     = useRef(null);
+      const svgWrapRef = useRef(null);
+
+      const [selected,   setSelected]   = useState(null);
+      const [activeCats, setActiveCats] = useState(new Set(Object.keys(CATS)));
+      const [search,     setSearch]     = useState("");
+      const [isMobile,   setIsMobile]   = useState(() => window.innerWidth < 640);
+      const [showLegend, setShowLegend] = useState(() => window.innerWidth >= 640);
+      const [svgSize,    setSvgSize]    = useState({ w: 720, h: 490 });
+
+      useEffect(() => {
+        const onResize = () => {
+          const mobile = window.innerWidth < 640;
+          setIsMobile(mobile);
+          if (mobile) setShowLegend(false);
+        };
+        window.addEventListener("resize", onResize);
+        return () => window.removeEventListener("resize", onResize);
+      }, []);
+
+      useEffect(() => {
+        if (!svgWrapRef.current) return;
+        const obs = new ResizeObserver(entries => {
+          const { width, height } = entries[0].contentRect;
+          if (width > 0 && height > 0) setSvgSize({ w: Math.floor(width), h: Math.floor(height) });
+        });
+        obs.observe(svgWrapRef.current);
+        return () => obs.disconnect();
+      }, []);
+
+      const catKey = useMemo(() => [...activeCats].sort().join(","), [activeCats]);
+
+      const stats = useMemo(() => {
+        const vis = ALL_NODES.filter(n => activeCats.has(n.category));
+        return {
+          count: vis.length,
+          reach: vis.reduce((s, n) => s + n.reach, 0),
+          top:   [...vis].sort((a,b) => b.priority - a.priority).slice(0, 3),
+        };
+      }, [catKey]);
+
+      const connectedIds = useMemo(() => {
+        if (!selected) return new Set();
+        return new Set(
+          ALL_LINKS.filter(l => l.source === selected.id || l.target === selected.id)
+            .flatMap(l => [l.source, l.target])
+            .filter(id => id !== selected.id)
+        );
+      }, [selected && selected.id]);
+
+      useEffect(() => {
+        if (!svgRef.current) return;
+        const { w: W, h: H } = svgSize;
+
+        const visNodes = ALL_NODES.filter(n =>
+          activeCats.has(n.category) &&
+          (!search ||
+            n.name.toLowerCase().includes(search.toLowerCase()) ||
+            n.role.toLowerCase().includes(search.toLowerCase()))
+        ).map(n => ({ ...n }));
+
+        const ids      = new Set(visNodes.map(n => n.id));
+        const visLinks = ALL_LINKS.filter(l => ids.has(l.source) && ids.has(l.target)).map(l => ({ ...l }));
+
+        const svg = d3.select(svgRef.current);
+        svg.selectAll("*").remove();
+        svg.attr("width", W).attr("height", H);
+        svg.append("rect").attr("width", W).attr("height", H).attr("fill", T.bg);
+
+        const g = svg.append("g");
+        svg.call(d3.zoom().scaleExtent([0.25, 4]).on("zoom", e => g.attr("transform", e.transform)));
+
+        const rScale = d3.scaleSqrt()
+          .domain([0, d3.max(visNodes, n => n.reach) || 1])
+          .range(isMobile ? [5, 20] : [7, 27]);
+
+        const linkSel = g.append("g").selectAll("line")
+          .data(visLinks).join("line")
+          .attr("stroke", "#CBD5E1").attr("stroke-width", 1).attr("stroke-opacity", 1);
+
+        const nodeSel = g.append("g").selectAll("g")
+          .data(visNodes).join("g")
+          .attr("cursor", "pointer")
+          .call(d3.drag()
+            .on("start", (e,d) => { if (!e.active) sim.alphaTarget(0.05).restart(); d.fx = d.x; d.fy = d.y; })
+            .on("drag",  (e,d) => { d.fx = e.x; d.fy = e.y; })
+            .on("end",   (e,d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; })
+          );
+
+        nodeSel.filter(n => n.priority >= 9).append("circle")
+          .attr("r", n => rScale(n.reach) + 4).attr("fill", "none")
+          .attr("stroke", n => PRIORITY_COLORS[n.priority]).attr("stroke-width", 1)
+          .attr("stroke-dasharray", n => n.priority === 10 ? "none" : "4,3").attr("opacity", 0.5);
+
+        nodeSel.append("circle").attr("class", "body")
+          .attr("r", n => rScale(n.reach))
+          .attr("fill",         n => CATS[n.category].color + "18")
+          .attr("stroke",       n => CATS[n.category].color)
+          .attr("stroke-width", 1.5);
+
+        nodeSel.append("text")
+          .text(n => CATS[n.category].icon)
+          .attr("text-anchor", "middle").attr("dominant-baseline", "central")
+          .attr("font-size", n => Math.max(8, rScale(n.reach) * 0.65))
+          .attr("pointer-events", "none");
+
+        nodeSel.append("text")
+          .text(n => n.name.length > 14 ? n.name.slice(0,13) + "…" : n.name)
+          .attr("text-anchor", "middle")
+          .attr("dy", n => rScale(n.reach) + 13)
+          .attr("fill", "#374151").attr("font-size", isMobile ? "7.5px" : "9px")
+          .attr("font-weight", "500").attr("font-family", "system-ui, sans-serif")
+          .attr("pointer-events", "none");
+
+        nodeSel
+          .on("mouseenter", function(_, d) {
+            d3.select(this).select(".body").attr("fill", CATS[d.category].color + "35").attr("stroke-width", 2);
+            linkSel
+              .attr("stroke",       l => (l.source.id===d.id||l.target.id===d.id) ? CATS[d.category].color : "#E2E8F0")
+              .attr("stroke-width", l => (l.source.id===d.id||l.target.id===d.id) ? 1.5 : 1);
+          })
+          .on("mouseleave", function(_, d) {
+            d3.select(this).select(".body").attr("fill", CATS[d.category].color + "18").attr("stroke-width", 1.5);
+            linkSel.attr("stroke", "#CBD5E1").attr("stroke-width", 1);
+          })
+          .on("click", (e, d) => {
+            e.stopPropagation();
+            setSelected(prev => prev && prev.id === d.id ? null : { ...d });
+          });
+
+        svg.on("click", () => setSelected(null));
+
+        const sim = d3.forceSimulation(visNodes)
+          .force("link",    d3.forceLink(visLinks).id(d=>d.id).distance(90).strength(0.45))
+          .force("charge",  d3.forceManyBody().strength(-280))
+          .force("center",  d3.forceCenter(W/2, H/2))
+          .force("collide", d3.forceCollide().radius(n => rScale(n.reach) + 10))
+          .velocityDecay(0.6).alphaDecay(0.04)
+          .on("tick", () => {
+            linkSel.attr("x1",d=>d.source.x).attr("y1",d=>d.source.y).attr("x2",d=>d.target.x).attr("y2",d=>d.target.y);
+            nodeSel.attr("transform", d=>`translate(${d.x},${d.y})`);
+          });
+
+        return () => sim.stop();
+      }, [catKey, search, svgSize, isMobile]);
+
+      const toggleCat = key => setActiveCats(prev => {
+        const next = new Set(prev);
+        if (next.has(key)) { if (next.size > 1) next.delete(key); } else next.add(key);
+        return next;
+      });
+
+      const connectedNodes = selected ? ALL_NODES.filter(n => connectedIds.has(n.id)) : [];
+
+      // ── Shared link pill component ──
+      const LinkPill = ({ lk, catColor }) => (
+        <a href={lk.url} target="_blank" rel="noopener noreferrer" style={{
+          display:"flex", alignItems:"center", gap:4,
+          background:T.surfaceAlt, border:`1px solid ${T.border}`,
+          borderRadius:5, padding:"4px 9px", fontSize:10,
+          color:T.textMid, textDecoration:"none", transition:"border-color 0.15s",
+        }}
+          onMouseEnter={e => e.currentTarget.style.borderColor = catColor}
+          onMouseLeave={e => e.currentTarget.style.borderColor = T.border}
+        >
+          <span>{lk.icon}</span> {lk.label}
+        </a>
+      );
+
+      return (
+        <div style={{ background:T.bg, height:"100vh", fontFamily:"system-ui,sans-serif", color:T.textPrimary, display:"flex", flexDirection:"column", overflow:"hidden" }}>
+
+          {/* Header */}
+          <div style={{ padding: isMobile ? "10px 14px" : "12px 20px", background:T.surface, borderBottom:`1px solid ${T.border}`, display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:8, flexShrink:0 }}>
+            <div>
+              <div style={{ fontSize: isMobile ? 13 : 15, fontWeight:700, color:T.textPrimary, letterSpacing:"-0.3px" }}>Amanda Miller — Rhinebeck Influencer Network 2026</div>
+              <div style={{ fontSize:11, color:T.textMuted, marginTop:2 }}>Town Supervisor Race · {stats.count} influencers · ~{(stats.reach/1000).toFixed(0)}K reach</div>
+            </div>
+            <div style={{ display:"flex", gap:6, alignItems:"center" }}>
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search…"
+                style={{ background:T.surfaceAlt, border:`1px solid ${T.border}`, borderRadius:6, color:T.textPrimary, padding:"5px 10px", fontSize:12, width: isMobile ? 120 : 170, outline:"none" }} />
+              {!isMobile && (
+                <button onClick={() => setShowLegend(v => !v)} style={{ background:T.surfaceAlt, border:`1px solid ${T.border}`, borderRadius:6, color:T.textMid, padding:"5px 10px", fontSize:11, cursor:"pointer" }}>
+                  {showLegend ? "Hide" : "Show"} Legend
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Category filters — wrapping on mobile */}
+          <div style={{ display:"flex", flexWrap:"wrap", gap:5, padding: isMobile ? "7px 14px" : "8px 20px", background:T.surface, borderBottom:`1px solid ${T.border}`, flexShrink:0 }}>
+            {Object.entries(CATS).map(([key, cat]) => (
+              <button key={key} onClick={() => toggleCat(key)} style={{
+                background: activeCats.has(key) ? cat.color+"12" : "transparent",
+                border: `1px solid ${activeCats.has(key) ? cat.color : T.borderMid}`,
+                borderRadius:20, padding: isMobile ? "4px 10px" : "3px 11px",
+                fontSize: isMobile ? 10.5 : 11, cursor:"pointer",
+                color: activeCats.has(key) ? cat.color : T.textMuted,
+                transition:"all 0.15s", display:"flex", alignItems:"center", gap:4,
+              }}>
+                {cat.icon} {cat.label}
+              </button>
+            ))}
+            <button onClick={() => { setActiveCats(new Set(Object.keys(CATS))); setSearch(""); }} style={{
+              background:"transparent", border:`1px solid ${T.border}`, borderRadius:20,
+              padding: isMobile ? "4px 10px" : "3px 11px", fontSize: isMobile ? 10.5 : 11,
+              cursor:"pointer", color:T.textMuted,
+            }}>Reset</button>
+          </div>
+
+          {/* Main body */}
+          <div style={{ display:"flex", flex:1, overflow:"hidden", position:"relative" }}>
+
+            {/* Legend */}
+            {showLegend && !isMobile && (
+              <div style={{ width:168, background:T.surface, borderRight:`1px solid ${T.border}`, padding:14, overflowY:"auto", flexShrink:0 }}>
+                <div style={{ fontSize:10, fontWeight:600, color:T.textMid, marginBottom:10, letterSpacing:0.8, textTransform:"uppercase" }}>Node Size = Reach</div>
+                {[18000,9000,3000].map(r => (
+                  <div key={r} style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6 }}>
+                    <div style={{ width:Math.sqrt(r/18000)*28+8, height:Math.sqrt(r/18000)*28+8, borderRadius:"50%", border:`1px solid ${T.borderMid}`, background:T.surfaceAlt, flexShrink:0 }}/>
+                    <span style={{ fontSize:10, color:T.textMuted }}>{(r/1000).toFixed(0)}K</span>
+                  </div>
+                ))}
+                <div style={{ marginTop:14, fontSize:10, fontWeight:600, color:T.textMid, marginBottom:10, letterSpacing:0.8, textTransform:"uppercase" }}>Priority Score</div>
+                {[[10,"Critical — Contact Now"],[9,"High — This Week"],[8,"Important"],[7,"Moderate"],[6,"Opportunistic"]].map(([p,lbl]) => (
+                  <div key={p} style={{ display:"flex", alignItems:"center", gap:7, marginBottom:5 }}>
+                    <div style={{ width:8, height:8, borderRadius:"50%", background:PRIORITY_COLORS[p], flexShrink:0 }}/>
+                    <span style={{ fontSize:10, color:T.textMid, lineHeight:1.3 }}>{lbl}</span>
+                  </div>
+                ))}
+                <div style={{ marginTop:14, fontSize:10, fontWeight:600, color:T.textMid, marginBottom:8, letterSpacing:0.8, textTransform:"uppercase" }}>Top Priority Now</div>
+                {stats.top.map(n => (
+                  <button key={n.id} onClick={() => setSelected(n)} style={{ display:"block", width:"100%", textAlign:"left", background:T.surfaceAlt, border:`1px solid ${T.border}`, borderRadius:5, padding:"6px 8px", marginBottom:5, cursor:"pointer" }}>
+                    <div style={{ color:CATS[n.category].color, fontWeight:600, fontSize:10 }}>{n.name}</div>
+                    <div style={{ color:T.textMuted, marginTop:1, fontSize:10 }}>{n.role}</div>
+                  </button>
+                ))}
+                <div style={{ marginTop:12, fontSize:9, color:T.textMuted, lineHeight:1.6 }}>Drag · Scroll to zoom · Click for details</div>
+              </div>
+            )}
+
+            {/* SVG canvas */}
+            <div ref={svgWrapRef} style={{ flex:1, overflow:"hidden", position:"relative" }}>
+              <svg ref={svgRef} style={{ display:"block" }} />
+            </div>
+
+            {/* Desktop detail panel */}
+            {selected && !isMobile && (
+              <div style={{ width:245, background:T.surface, borderLeft:`1px solid ${T.border}`, padding:16, overflowY:"auto", flexShrink:0 }}>
+                <button onClick={() => setSelected(null)} style={{ float:"right", background:"transparent", border:"none", color:T.textMuted, cursor:"pointer", fontSize:18, lineHeight:1, padding:2 }}>✕</button>
+                <div style={{ display:"inline-block", background:CATS[selected.category].color+"12", border:`1px solid ${CATS[selected.category].color}50`, borderRadius:5, padding:"2px 8px", fontSize:10, color:CATS[selected.category].color, marginBottom:10 }}>
+                  {CATS[selected.category].icon} {CATS[selected.category].label}
+                </div>
+                <div style={{ fontSize:16, fontWeight:700, color:T.textPrimary, marginBottom:3 }}>{selected.name}</div>
+                <div style={{ fontSize:11, color:T.textMuted, marginBottom:14 }}>{selected.role}</div>
+                <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginBottom:14 }}>
+                  <div style={{ background:T.surfaceAlt, borderRadius:7, padding:"8px 10px", border:`1px solid ${T.border}` }}>
+                    <div style={{ fontSize:10, color:T.textMuted, marginBottom:2 }}>Reach</div>
+                    <div style={{ fontSize:15, fontWeight:700, color:CATS[selected.category].color }}>{selected.reach >= 1000 ? (selected.reach/1000).toFixed(1)+"K" : selected.reach}</div>
+                  </div>
+                  <div style={{ background:T.surfaceAlt, borderRadius:7, padding:"8px 10px", border:`1px solid ${T.border}` }}>
+                    <div style={{ fontSize:10, color:T.textMuted, marginBottom:2 }}>Priority</div>
+                    <div style={{ fontSize:15, fontWeight:700, color:PRIORITY_COLORS[selected.priority] }}>{selected.priority}/10</div>
+                  </div>
+                </div>
+                <div style={{ background:T.surfaceAlt, borderRadius:7, padding:"10px 12px", fontSize:11, color:T.textMid, lineHeight:1.65, marginBottom:14, border:`1px solid ${T.border}` }}>{selected.bio}</div>
+                <div style={{ fontSize:10, color:T.textMuted, marginBottom:4, fontWeight:600, textTransform:"uppercase", letterSpacing:0.5 }}>Platform</div>
+                <div style={{ background:CATS[selected.category].color+"10", border:`1px solid ${CATS[selected.category].color}30`, borderRadius:5, padding:"5px 10px", fontSize:11, color:CATS[selected.category].color, marginBottom:14 }}>{selected.platform}</div>
+                {selected.links && selected.links.length > 0 && <>
+                  <div style={{ fontSize:10, color:T.textMuted, marginBottom:6, fontWeight:600, textTransform:"uppercase", letterSpacing:0.5 }}>Profiles & Links</div>
+                  <div style={{ display:"flex", flexWrap:"wrap", gap:5, marginBottom:14 }}>
+                    {selected.links.map(lk => <LinkPill key={lk.label} lk={lk} catColor={CATS[selected.category].color} />)}
+                  </div>
+                </>}
+                {connectedNodes.length > 0 && <>
+                  <div style={{ fontSize:10, color:T.textMuted, marginBottom:6, fontWeight:600, textTransform:"uppercase", letterSpacing:0.5 }}>Connected to ({connectedNodes.length})</div>
+                  {connectedNodes.map(n => (
+                    <button key={n.id} onClick={() => setSelected(n)} style={{ display:"flex", alignItems:"center", gap:6, width:"100%", textAlign:"left", background:"transparent", border:"none", padding:"4px 0", cursor:"pointer", borderBottom:`1px solid ${T.border}` }}>
+                      <span style={{ fontSize:12 }}>{CATS[n.category].icon}</span>
+                      <span style={{ fontSize:10, color:T.textMid }}>{n.name}</span>
+                    </button>
+                  ))}
+                </>}
+                <div style={{ marginTop:16, padding:"10px 12px", background:T.surfaceAlt, borderRadius:7, border:`1px solid ${T.border}` }}>
+                  <div style={{ fontSize:10, color:T.textMid, fontWeight:600, marginBottom:4 }}>Campaign Action</div>
+                  <div style={{ fontSize:10, color:T.textMid, lineHeight:1.65 }}>
+                    {selected.priority >= 9 ? "Prioritize personal outreach within 2 weeks" : selected.priority >= 8 ? "Schedule a meeting or attend their next event" : "Add to coalition outreach list"}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Mobile bottom sheet */}
+            {selected && isMobile && (
+              <div style={{ position:"absolute", bottom:0, left:0, right:0, background:T.surface, borderTop:`1px solid ${T.border}`, borderRadius:"14px 14px 0 0", padding:"16px 16px 24px", maxHeight:"60vh", overflowY:"auto", zIndex:10, boxShadow:"0 -4px 20px rgba(0,0,0,0.08)" }}>
+                <div style={{ width:36, height:4, background:T.borderMid, borderRadius:2, margin:"0 auto 14px" }} />
+                <button onClick={() => setSelected(null)} style={{ position:"absolute", top:14, right:16, background:"transparent", border:"none", color:T.textMuted, cursor:"pointer", fontSize:20, lineHeight:1, padding:4, touchAction:"manipulation" }}>✕</button>
+                <div style={{ display:"flex", alignItems:"flex-start", gap:10, marginBottom:12 }}>
+                  <div style={{ fontSize:28, lineHeight:1 }}>{CATS[selected.category].icon}</div>
+                  <div>
+                    <div style={{ fontSize:15, fontWeight:700, color:T.textPrimary, lineHeight:1.2 }}>{selected.name}</div>
+                    <div style={{ fontSize:11, color:T.textMuted, marginTop:3 }}>{selected.role}</div>
+                  </div>
+                  <div style={{ marginLeft:"auto", textAlign:"right" }}>
+                    <div style={{ fontSize:14, fontWeight:700, color:CATS[selected.category].color }}>{selected.reach >= 1000 ? (selected.reach/1000).toFixed(1)+"K" : selected.reach}</div>
+                    <div style={{ fontSize:10, color:T.textMuted }}>reach</div>
+                  </div>
+                </div>
+                <div style={{ fontSize:11, color:T.textMid, lineHeight:1.65, marginBottom:12 }}>{selected.bio}</div>
+                {selected.links && selected.links.length > 0 && (
+                  <div style={{ display:"flex", flexWrap:"wrap", gap:5, marginBottom:12 }}>
+                    {selected.links.map(lk => <LinkPill key={lk.label} lk={lk} catColor={CATS[selected.category].color} />)}
+                  </div>
+                )}
+                <div style={{ display:"flex", gap:8, marginBottom:12 }}>
+                  <div style={{ flex:1, background:T.surfaceAlt, borderRadius:7, padding:"7px 9px", border:`1px solid ${T.border}` }}>
+                    <div style={{ fontSize:9, color:T.textMuted }}>Priority</div>
+                    <div style={{ fontSize:14, fontWeight:700, color:PRIORITY_COLORS[selected.priority] }}>{selected.priority}/10</div>
+                  </div>
+                  <div style={{ flex:2, background:T.surfaceAlt, borderRadius:7, padding:"7px 9px", border:`1px solid ${T.border}` }}>
+                    <div style={{ fontSize:9, color:T.textMuted }}>Campaign Action</div>
+                    <div style={{ fontSize:10, color:T.textMid, marginTop:2, lineHeight:1.4 }}>
+                      {selected.priority >= 9 ? "Personal outreach within 2 weeks" : selected.priority >= 8 ? "Attend their next event" : "Add to coalition list"}
+                    </div>
+                  </div>
+                </div>
+                {connectedNodes.length > 0 && (
+                  <div>
+                    <div style={{ fontSize:10, color:T.textMuted, marginBottom:6, fontWeight:600, textTransform:"uppercase", letterSpacing:0.5 }}>Connections ({connectedNodes.length})</div>
+                    <div style={{ display:"flex", flexWrap:"wrap", gap:5 }}>
+                      {connectedNodes.map(n => (
+                        <button key={n.id} onClick={() => setSelected(n)} style={{ background:T.surfaceAlt, border:`1px solid ${T.border}`, borderRadius:5, padding:"4px 8px", fontSize:10, color:T.textMid, cursor:"pointer", display:"flex", alignItems:"center", gap:4 }}>
+                          {CATS[n.category].icon} {n.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Footer */}
+          {!isMobile && (
+            <div style={{ padding:"6px 20px", background:T.surface, borderTop:`1px solid ${T.border}`, display:"flex", gap:16, flexWrap:"wrap", alignItems:"center", flexShrink:0 }}>
+              {Object.entries(CATS).filter(([k]) => activeCats.has(k)).map(([key, cat]) => {
+                const cnt = ALL_NODES.filter(n => n.category === key).length;
+                return (
+                  <div key={key} style={{ display:"flex", alignItems:"center", gap:4, fontSize:10, color:T.textMuted }}>
+                    <div style={{ width:6, height:6, borderRadius:"50%", background:cat.color }} />
+                    {cat.label}: <span style={{ color:cat.color, fontWeight:600 }}>{cnt}</span>
+                  </div>
+                );
+              })}
+              <div style={{ marginLeft:"auto", fontSize:10, color:T.textMuted }}>Amanda Miller for Town Supervisor · Rhinebeck NY 2026</div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ── Mount logic ──
+    // Expose a mount function for the gate to call after password unlock
+    window.__mountApp = () => {
+      const root = document.getElementById("root");
+      root.style.display = "block";
+      ReactDOM.createRoot(root).render(React.createElement(InfluencerMap));
+    };
+
+    // If already authenticated this session, skip the gate
+    if (sessionStorage.getItem("am2026_auth") === "1") {
+      document.getElementById("gate").style.display = "none";
+      window.__mountApp();
+    }
+  </script>
+
+  <!-- ══════════════════════════════════════════
+       Gate logic (plain JS — runs after Babel
+       has processed the component script above)
+  ══════════════════════════════════════════ -->
+  <script>
+    // ⚠️  REPLACE THIS VALUE before deploying
+    // See the password setup instructions in the <head> comments
+    const PASSWORD_HASH = "b01c7e03addc890734f5147a4813413320fbf51deb5df58befb996787872538f";
+
+    async function hashStr(str) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function checkPw() {
+      const btn   = document.getElementById("pw-btn");
+      const input = document.getElementById("pw-input");
+      const error = document.getElementById("pw-error");
+      if (!input.value) return;
+
+      btn.textContent = "Checking…";
+      btn.disabled = true;
+
+      const hash = await hashStr(input.value);
+      if (hash === PASSWORD_HASH) {
+        sessionStorage.setItem("am2026_auth", "1");
+        document.getElementById("gate").style.display = "none";
+        error.style.display = "none";
+        if (window.__mountApp) {
+          window.__mountApp();
+        } else {
+          // Babel may still be processing — wait for it
+          const poll = setInterval(() => {
+            if (window.__mountApp) { clearInterval(poll); window.__mountApp(); }
+          }, 50);
+        }
+      } else {
+        error.style.display = "block";
+        input.value = "";
+        input.focus();
+        btn.textContent = "Enter →";
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById("pw-btn").addEventListener("click", checkPw);
+    document.getElementById("pw-input").addEventListener("keydown", e => {
+      if (e.key === "Enter") checkPw();
+    });
+  </script>
+
+</body>
+</html>
